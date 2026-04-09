@@ -24,7 +24,14 @@ func Connect(dsn string) (*pgxpool.Pool, error) {
 
 // Migrate runs SQL migrations from the ./migrations directory.
 func Migrate(dsn string) error {
-	m, err := migrate.New("file://migrations", "pgx5://"+dsn[len("postgres://"):])
+	return MigrateFromPath(dsn, "migrations")
+}
+
+// MigrateFromPath runs SQL migrations from the given directory path.
+// Useful in tests where the working directory differs from the project root.
+func MigrateFromPath(dsn, migrationsPath string) error {
+	pgDSN := "pgx5://" + dsn[len("postgres://"):]
+	m, err := migrate.New("file://"+migrationsPath, pgDSN)
 	if err != nil {
 		return fmt.Errorf("migrate.New: %w", err)
 	}
