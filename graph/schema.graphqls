@@ -1,0 +1,127 @@
+scalar Time
+
+# ── Enums ──────────────────────────────────────────────────────────────────────
+
+enum ZoneType {
+  GROWING
+  NURSERY
+  PROPAGATION
+}
+
+enum CropStatus {
+  GROWING
+  HARVESTED
+  FAILED
+}
+
+enum AlertType {
+  TEMPERATURE
+  HUMIDITY
+  CO2
+  DISEASE
+  PEST
+}
+
+enum AlertSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+# ── Entities ───────────────────────────────────────────────────────────────────
+
+type Greenhouse {
+  id: ID!
+  name: String!
+  location: String!
+  zones: [Zone!]!
+  createdAt: Time!
+}
+
+type Zone {
+  id: ID!
+  name: String!
+  type: ZoneType!
+  greenhouse: Greenhouse!
+  crops: [Crop!]!
+  latestReading: SensorReading
+  createdAt: Time!
+}
+
+type Crop {
+  id: ID!
+  name: String!
+  species: String!
+  plantedAt: Time!
+  expectedHarvestAt: Time
+  status: CropStatus!
+  zone: Zone!
+  alerts: [Alert!]!
+}
+
+type Alert {
+  id: ID!
+  type: AlertType!
+  severity: AlertSeverity!
+  message: String!
+  resolved: Boolean!
+  crop: Crop!
+  createdAt: Time!
+}
+
+type SensorReading {
+  id: ID!
+  zoneId: ID!
+  temperature: Float!
+  humidity: Float!
+  co2: Float!
+  lightIntensity: Float!
+  soilMoisture: Float!
+  recordedAt: Time!
+}
+
+# ── Inputs ─────────────────────────────────────────────────────────────────────
+
+input CreateGreenhouseInput {
+  name: String!
+  location: String!
+}
+
+input CreateZoneInput {
+  greenhouseId: ID!
+  name: String!
+  type: ZoneType!
+}
+
+input CreateCropInput {
+  zoneId: ID!
+  name: String!
+  species: String!
+  plantedAt: Time!
+  expectedHarvestAt: Time
+}
+
+input CreateAlertInput {
+  cropId: ID!
+  type: AlertType!
+  severity: AlertSeverity!
+  message: String!
+}
+
+# ── Root types ─────────────────────────────────────────────────────────────────
+
+type Query {
+  greenhouses: [Greenhouse!]!
+  greenhouse(id: ID!): Greenhouse
+  sensorReadings(zoneId: ID!, limit: Int): [SensorReading!]!
+}
+
+type Mutation {
+  createGreenhouse(input: CreateGreenhouseInput!): Greenhouse!
+  createZone(input: CreateZoneInput!): Zone!
+  createCrop(input: CreateCropInput!): Crop!
+  createAlert(input: CreateAlertInput!): Alert!
+  resolveAlert(id: ID!): Alert!
+  simulateSensorReading(zoneId: ID!): SensorReading!
+}
