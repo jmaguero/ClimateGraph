@@ -10,52 +10,146 @@ import (
 
 	"github.com/jmaguero/climategraph/graph/generated"
 	"github.com/jmaguero/climategraph/graph/model"
+	"github.com/jmaguero/climategraph/internal/dataloader"
+	"github.com/jmaguero/climategraph/internal/mock"
 )
+
+// Crop on Alert returns the parent crop.
+func (r *alertResolver) Crop(ctx context.Context, obj *model.Alert) (*model.Crop, error) {
+	return obj.Crop, nil
+}
+
+// Zone on Crop returns the parent zone.
+func (r *cropResolver) Zone(ctx context.Context, obj *model.Crop) (*model.Zone, error) {
+	if obj.Zone != nil && obj.Zone.Name != "" {
+		return obj.Zone, nil
+	}
+	return r.repo.GetZone(ctx, obj.Zone.ID)
+}
+
+// Alerts uses the DataLoader to batch-load alerts for a crop.
+func (r *cropResolver) Alerts(ctx context.Context, obj *model.Crop) ([]*model.Alert, error) {
+	return dataloader.FromContext(ctx).AlertsByCropID.Load(ctx, obj.ID)()
+}
+
+// Zones uses the DataLoader to batch-load zones for a greenhouse.
+func (r *greenhouseResolver) Zones(ctx context.Context, obj *model.Greenhouse) ([]*model.Zone, error) {
+	return dataloader.FromContext(ctx).ZonesByGreenhouseID.Load(ctx, obj.ID)()
+}
 
 // CreateGreenhouse is the resolver for the createGreenhouse field.
 func (r *mutationResolver) CreateGreenhouse(ctx context.Context, input model.CreateGreenhouseInput) (*model.Greenhouse, error) {
-	panic(fmt.Errorf("not implemented: CreateGreenhouse - createGreenhouse"))
+	return r.repo.CreateGreenhouse(ctx, input)
 }
 
 // CreateZone is the resolver for the createZone field.
 func (r *mutationResolver) CreateZone(ctx context.Context, input model.CreateZoneInput) (*model.Zone, error) {
-	panic(fmt.Errorf("not implemented: CreateZone - createZone"))
+	return r.repo.CreateZone(ctx, input)
 }
 
 // CreateCrop is the resolver for the createCrop field.
 func (r *mutationResolver) CreateCrop(ctx context.Context, input model.CreateCropInput) (*model.Crop, error) {
-	panic(fmt.Errorf("not implemented: CreateCrop - createCrop"))
+	return r.repo.CreateCrop(ctx, input)
 }
 
 // CreateAlert is the resolver for the createAlert field.
 func (r *mutationResolver) CreateAlert(ctx context.Context, input model.CreateAlertInput) (*model.Alert, error) {
-	panic(fmt.Errorf("not implemented: CreateAlert - createAlert"))
+	return r.repo.CreateAlert(ctx, input)
 }
 
 // ResolveAlert is the resolver for the resolveAlert field.
 func (r *mutationResolver) ResolveAlert(ctx context.Context, id string) (*model.Alert, error) {
-	panic(fmt.Errorf("not implemented: ResolveAlert - resolveAlert"))
+	return r.repo.ResolveAlert(ctx, id)
 }
 
-// SimulateSensorReading is the resolver for the simulateSensorReading field.
+// SimulateSensorReading generates a mock sensor reading for the zone, persists
+// it, and raises any threshold alerts on the zone's first crop (if any).
 func (r *mutationResolver) SimulateSensorReading(ctx context.Context, zoneID string) (*model.SensorReading, error) {
-	panic(fmt.Errorf("not implemented: SimulateSensorReading - simulateSensorReading"))
+	device := mock.NewDevice(zoneID)
+	reading := device.Generate()
+
+	sr, err := r.repo.InsertSensorReading(ctx, zoneID,
+		reading.Temperature, reading.Humidity, reading.Co2,
+		reading.LightIntensity, reading.SoilMoisture)
+	if err != nil {
+		return nil, err
+	}
+
+	// Raise alerts on threshold violations for the zone's crops.
+	hints := mock.CheckAlerts(reading, mock.DefaultThresholds)
+	if len(hints) > 0 {
+		// Load the zone's crops to attach alerts.
+		cropMap, err := r.repo.ListCropsByZoneIDs(ctx, []string{zoneID})
+		if err == nil {
+			for _, crop := range cropMap[zoneID] {
+				for _, h := range hints {
+					_, _ = r.repo.CreateAlert(ctx, model.CreateAlertInput{
+						CropID:   crop.ID,
+						Type:     h.Type,
+						Severity: h.Severity,
+						Message:  h.Message,
+					})
+				}
+			}
+		}
+	}
+
+	return sr, nil
 }
 
 // Greenhouses is the resolver for the greenhouses field.
 func (r *queryResolver) Greenhouses(ctx context.Context) ([]*model.Greenhouse, error) {
-	panic(fmt.Errorf("not implemented: Greenhouses - greenhouses"))
+	return r.repo.ListGreenhouses(ctx)
 }
 
 // Greenhouse is the resolver for the greenhouse field.
 func (r *queryResolver) Greenhouse(ctx context.Context, id string) (*model.Greenhouse, error) {
-	panic(fmt.Errorf("not implemented: Greenhouse - greenhouse"))
+	g, err := r.repo.GetGreenhouse(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if g == nil {
+		return nil, fmt.Errorf("greenhouse %s not found", id)
+	}
+	return g, nil
 }
 
 // SensorReadings is the resolver for the sensorReadings field.
 func (r *queryResolver) SensorReadings(ctx context.Context, zoneID string, limit *int) ([]*model.SensorReading, error) {
-	panic(fmt.Errorf("not implemented: SensorReadings - sensorReadings"))
+	l := 20
+	if limit != nil && *limit > 0 {
+		l = *limit
+	}
+	return r.repo.ListSensorReadings(ctx, zoneID, l)
 }
+
+// Greenhouse on Zone returns the parent greenhouse (already populated by the
+// repository; no extra query needed).
+func (r *zoneResolver) Greenhouse(ctx context.Context, obj *model.Zone) (*model.Greenhouse, error) {
+	if obj.Greenhouse != nil && obj.Greenhouse.Name != "" {
+		return obj.Greenhouse, nil
+	}
+	return r.repo.GetGreenhouse(ctx, obj.Greenhouse.ID)
+}
+
+// Crops uses the DataLoader to batch-load crops for a zone.
+func (r *zoneResolver) Crops(ctx context.Context, obj *model.Zone) ([]*model.Crop, error) {
+	return dataloader.FromContext(ctx).CropsByZoneID.Load(ctx, obj.ID)()
+}
+
+// LatestReading uses the DataLoader for the latest sensor reading.
+func (r *zoneResolver) LatestReading(ctx context.Context, obj *model.Zone) (*model.SensorReading, error) {
+	return dataloader.FromContext(ctx).LatestReadingByZoneID.Load(ctx, obj.ID)()
+}
+
+// Alert returns generated.AlertResolver implementation.
+func (r *Resolver) Alert() generated.AlertResolver { return &alertResolver{r} }
+
+// Crop returns generated.CropResolver implementation.
+func (r *Resolver) Crop() generated.CropResolver { return &cropResolver{r} }
+
+// Greenhouse returns generated.GreenhouseResolver implementation.
+func (r *Resolver) Greenhouse() generated.GreenhouseResolver { return &greenhouseResolver{r} }
 
 // Mutation returns generated.MutationResolver implementation.
 func (r *Resolver) Mutation() generated.MutationResolver { return &mutationResolver{r} }
@@ -63,5 +157,12 @@ func (r *Resolver) Mutation() generated.MutationResolver { return &mutationResol
 // Query returns generated.QueryResolver implementation.
 func (r *Resolver) Query() generated.QueryResolver { return &queryResolver{r} }
 
+// Zone returns generated.ZoneResolver implementation.
+func (r *Resolver) Zone() generated.ZoneResolver { return &zoneResolver{r} }
+
+type alertResolver struct{ *Resolver }
+type cropResolver struct{ *Resolver }
+type greenhouseResolver struct{ *Resolver }
 type mutationResolver struct{ *Resolver }
 type queryResolver struct{ *Resolver }
+type zoneResolver struct{ *Resolver }
