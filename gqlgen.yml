@@ -21,7 +21,6 @@ autobind:
 models:
   ID:
     model:
-      - github.com/99designs/gqlgen/graphql/introspection.ID
       - github.com/99designs/gqlgen/graphql.ID
   Int:
     model:
