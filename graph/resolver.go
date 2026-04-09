@@ -1,7 +1,15 @@
 package graph
 
-// This file will not be regenerated automatically.
-//
-// It serves as dependency injection for your app, add any dependencies you require here.
+import (
+	"github.com/jmaguero/climategraph/internal/db"
+)
 
-type Resolver struct{}
+// Resolver is the root resolver that holds application-level dependencies.
+type Resolver struct {
+	repo *db.Repository
+}
+
+// NewResolver creates a Resolver wired with the given repository.
+func NewResolver(repo *db.Repository) *Resolver {
+	return &Resolver{repo: repo}
+}

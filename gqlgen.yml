@@ -27,3 +27,25 @@ models:
       - github.com/99designs/gqlgen/graphql.Int
       - github.com/99designs/gqlgen/graphql.Int64
       - github.com/99designs/gqlgen/graphql.Int32
+  Greenhouse:
+    fields:
+      zones:
+        resolver: true
+  Zone:
+    fields:
+      greenhouse:
+        resolver: true
+      crops:
+        resolver: true
+      latestReading:
+        resolver: true
+  Crop:
+    fields:
+      zone:
+        resolver: true
+      alerts:
+        resolver: true
+  Alert:
+    fields:
+      crop:
+        resolver: true
